@@ -194,7 +194,7 @@ function drive(P, untilFinalLock) {
   const C = makePage('raceC', true), E = makePage('raceE', true);
   C.click('duel'); E.click('duel'); await flush(); C.input('duelNick', 'Cy'); E.input('duelNick', 'Eve');
   C.W.act('d_mode', { m: 'quick' }); C.click('d_create'); await flush(); E.input('duelCode', C.DU.code); E.click('d_join'); await flush(10);
-  ok(C.DU.phase === 'forge' && E.DU.phase === 'forge' && E.DU.mode === 'quick', 'quick duel still starts');
+  ok(C.DU.phase === 'draft' && E.DU.phase === 'draft' && E.DU.mode === 'quick', 'quick duel still starts');
   for (const p of [A, B, C, E]) for (const chunk of p.html().split('</button>')) if ((chunk.match(/<button/g) || []).length > 1) fails.push(p.me + ' nested button');
   if (fails.length) { console.log([...new Set(fails)].slice(0, 30).join('\n')); console.log('result race ui FAILED', fails.length); process.exit(1); }
   console.log('winner', wa, 'result race ui ok');

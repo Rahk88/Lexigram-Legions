@@ -28,7 +28,17 @@ let outs = 0, bosses = 0;
 for (let seed = 1; seed <= N; seed++) {
   const WF = load(); WF.newRun(seed * 7919, 1, { race: true }); const S = WF.s;
   drive(WF, S, seed, { weak: seed % 5 === 0 });
-  ok(S.final && S.mode === 'forge', 'seed ' + seed + ' ended in ' + S.mode);
+  ok(S.final && S.mode === 'draft', 'seed ' + seed + ' ended in ' + S.mode);
+  // the final draft: the same offers as another racer on this seed who took a different road
+  const O = load(); O.newRun(seed * 7919, 1, { race: true }); drive(O, O.s, seed + 2, { weak: true });
+  const picks = S.picksLeft;
+  ok(picks === 3 + (S.relics.includes('satchel') ? 1 : 0), 'final picks ' + picks);
+  for (let k = 0; k < 3; k++) {
+    ok(JSON.stringify(S.offers.map(t => [t.ch, t.gild, t.wild])) === JSON.stringify(O.s.offers.map(t => [t.ch, t.gild, t.wild])), 'shared final offers, seed ' + seed + ' pick ' + k);
+    WF.pickDraft(k % 3); O.pickDraft((k + 1) % 3);
+  }
+  while (S.mode === 'draft') WF.pickDraft(0);
+  ok(S.mode === 'forge', 'draft ends in the forge');
   ok(S.act === 0, 'seed ' + seed + ' went past act 1');
   if (S.out) outs++; else bosses++;
   ok(S.muses === 0 && WF.hint() === null, 'muse should be off in the final');
@@ -76,7 +86,7 @@ for (let seed = 1; seed <= N; seed++) {
   while (S.mode !== 'forge' && S.mode !== 'draft' && S.mode === 'map') WF.chooseNode(WF.mapChoices()[0]);
   while (S.mode === 'draft') WF.pickDraft(0);
   if (S.mode === 'forge') { const w = WF.findWords(S.rack, 60).filter(x => x.word.length === 2).pop() || WF.findWords(S.rack, 60).pop(); WF.forge(w.parts); S.foes.forEach(f => { f.hp = 9999; f.atk = 999; }); WF.fight(); WF.endBattle(); }
-  ok(S.final && S.out && S.mode === 'forge', 'out of hearts should go to the final, got ' + S.mode);
+  ok(S.final && S.out && S.mode === 'draft', 'out of hearts should go to the final draft, got ' + S.mode);
 }
 // a normal run is unchanged
 { const WF = load(); WF.newRun(5, 1); ok(!WF.s.race && !WF.s.final, 'solo run has no race flags'); }

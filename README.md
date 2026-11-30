@@ -18,8 +18,8 @@ To play it from GitHub Pages, turn Pages on for the `main` branch (root folder) 
 
 Choose **Duel a friend** on the title screen. One player starts a duel and gets a 5-letter code; the other joins with that code. The two browsers link directly (PeerJS), with no server of your own needed.
 
-- **Quick duel:** both players get the same racks and build sealed squads, best of five rounds.
-- **Race to the boss:** both play act 1 on the same seed. After the boss, or once out of hearts, each forges a final squad from their own bag (relics count, the Muse is off), and the two squads fight once. While you wait for your rival, you can tap ink drops in a small side game that doesn't affect the duel.
+- **Quick duel:** each round both players get the same rack, then draft 3 more tiles from offers you both see. Picks and squads stay sealed until both lock in. Best of five rounds.
+- **Race to the boss:** both play act 1 on the same seed. After the boss, or once out of hearts, each draws from their own bag, drafts 3 tiles from shared offers, and forges a final squad (relics count, the Muse is off), and the two squads fight once. While you wait for your rival, you can tap ink drops in a small side game that doesn't affect the duel.
 
 Duels need the PeerJS library, which the page loads from unpkg or jsDelivr.
 

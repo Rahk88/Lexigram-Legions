@@ -102,11 +102,13 @@ let WFg;
   A.click('d_create'); await flush();
   ok(A.DU.phase === 'wait' && broker.has('wordforge2-duel-wf2-' + A.DU.code), 'A registered the code');
   B.input('duelCode', A.DU.code.toUpperCase()); B.click('d_join'); await flush(12);
-  ok(A.DU.phase === 'forge' && B.DU.phase === 'forge' && A.DU.seed === B.DU.seed, 'both forge with one seed: ' + A.DU.phase + ' ' + B.DU.phase);
+  ok(A.DU.phase === 'draft' && B.DU.phase === 'draft' && A.DU.seed === B.DU.seed, 'both draft with one seed: ' + A.DU.phase + ' ' + B.DU.phase);
   ok(A.DU.oppNick === 'Ben' && B.DU.oppNick === 'Ana', 'names cross');
   let guard = 0; const rounds = [];
   while (guard++ < 8 && A.DU.phase !== 'end') {
     const slots = WFg.duel.rules(A.DU.round).slots, r = A.DU.round;
+    for (let k = 0; k < 3; k++) { A.key(String(1 + (r + k) % 3)); B.W.act('d_pick', { i: String(k % 3) }); }
+    ok(A.DU.phase === 'forge' && B.DU.phase === 'forge', 'drafted r' + r);
     const aw = pickWords(A.DU.rack, slots, (r * 7) % 53);
     for (const w of aw) { for (const c of w) A.key(c); A.key('Enter'); }
     const bw = pickWords(B.DU.rack, slots, (r * 11 + 5) % 53);
@@ -128,7 +130,7 @@ let WFg;
   ok(A.DU.phase === 'end' && B.DU.phase === 'end', 'players unaffected');
   // rematch still works
   A.click('d_rematch'); B.click('d_rematch'); await flush(12);
-  ok(A.DU.phase === 'forge' && B.DU.phase === 'forge' && A.DU.round === 1, 'rematch');
+  ok(A.DU.phase === 'draft' && B.DU.phase === 'draft' && A.DU.round === 1, 'rematch');
   // the host leaves: the guest is told; the code is free again
   A.click('d_leave'); await flush(12);
   ok(B.DU.phase === 'lobby' && /other player left/.test(B.DU.status), 'guest told host left: ' + B.DU.phase + ' ' + B.DU.status);
@@ -136,11 +138,11 @@ let WFg;
   // the guest leaves: the host waits for someone new, who gets a fresh match
   B.click('d_create'); await flush();
   C.input('duelCode', B.DU.code); C.click('d_join'); await flush(12);
-  ok(B.DU.phase === 'forge' && C.DU.phase === 'forge', 'new pair plays');
+  ok(B.DU.phase === 'draft' && C.DU.phase === 'draft', 'new pair plays');
   C.click('d_leave'); await flush(12);
   ok(B.DU.phase === 'wait' && /left the duel/.test(B.els.bench.innerHTML), 'host waits after guest leaves');
   const D2 = makePage('D'); D2.click('duel'); await flush(); D2.input('duelNick', 'Dee'); D2.input('duelCode', B.DU.code); D2.click('d_join'); await flush(12);
-  ok(B.DU.phase === 'forge' && D2.DU.phase === 'forge' && B.DU.seed === D2.DU.seed, 'host takes a new rival');
+  ok(B.DU.phase === 'draft' && D2.DU.phase === 'draft' && B.DU.seed === D2.DU.seed, 'host takes a new rival');
   for (const p of [A, B, C, D2]) for (const chunk of p.html().split('</button>')) if ((chunk.match(/<button/g) || []).length > 1) fails.push(p.me + ' nested button');
   console.log('rounds', JSON.stringify(rounds));
   if (fails.length) { console.log([...new Set(fails)].slice(0, 30).join('\n')); console.log('result standalone duel FAILED', fails.length); process.exit(1); }

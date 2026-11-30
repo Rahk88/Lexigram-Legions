@@ -8,7 +8,15 @@ for (let s = 1; s < 200; s++) for (let r = 1; r <= 5; r++) {
   const a = D.rack(s * 7919, r), b = D.rack(s * 7919, r);
   ok(JSON.stringify(a) === JSON.stringify(b), 'same rack ' + s + ' ' + r);
   ok(a.length === D.rules(r).size, 'rack size');
-  ok(a.filter(t => 'aeiou'.includes(t.ch)).length >= 4, 'vowels');
+  ok(a.filter(t => 'aeiou'.includes(t.ch)).length >= (a.length >= 12 ? 4 : 3), 'vowels');
+  for (let k = 0; k < D.PICKS; k++) {
+    const o = D.offers(s * 7919, r, k);
+    ok(o.length === 3 && JSON.stringify(o) === JSON.stringify(D.offers(s * 7919, r, k)), 'shared offers');
+    ok(o.some(t => 'aeiou'.includes(t.ch)), 'an offer is a vowel');
+  }
+  const full = D.rackFor(s * 7919, r, [s % 3, (s + 1) % 3, (s + 2) % 3]);
+  ok(full.length === a.length + D.PICKS && full.every((t, i) => t.id === i), 'drafted rack');
+  ok(full[a.length].ch === D.offers(s * 7919, r, 0)[s % 3].ch && full[a.length + 2].ch === D.offers(s * 7919, r, 2)[(s + 2) % 3].ch, 'picked tiles join the rack');
 }
 ok(JSON.stringify(D.rack(5, 1)) !== JSON.stringify(D.rack(5, 2)), 'rounds differ');
 // build a squad greedily from the rack with findWords-like search over the dictionary
@@ -25,6 +33,24 @@ function squadFor(rk, round, skip) {
   }
   return sq;
 }
+ok(D.rackFor(5, 1, [3]) === null && D.rackFor(5, 1, [0, 0, 0, 0]) === null && D.rackFor(5, 1, [0.5]) === null && D.rackFor(5, 1, 'x') === null, 'bad picks');
+// drafted squads: each page rebuilds the other's rack from its picks
+let drafted = 0;
+for (let s = 1; s <= 60; s++) {
+  const seed = s * 15485863, r = 1 + (s % 5);
+  const hp = [s % 3, (s >> 1) % 3, (s >> 2) % 3], gp = [(s + 1) % 3, (s + 2) % 3, s % 3];
+  const hs = squadFor(D.rackFor(seed, r, hp), r, s % 37), gs = squadFor(D.rackFor(seed, r, gp), r, (s * 5) % 37);
+  const he = { p: hp, s: hs }, ge = { p: gp, s: gs };
+  const hv = D.round(seed, r, he, ge, true), gv = D.round(seed, r, he, ge, false);
+  ok((hv.winner === 'draw' && gv.winner === 'draw') || (hv.winner === 'me' && gv.winner === 'opp') || (hv.winner === 'opp' && gv.winner === 'me'), 'drafted pages agree');
+  ok(JSON.stringify(D.words(seed, r, ge)) === JSON.stringify(gs.map(e => e[0])), 'opp words');
+  if (hs.some(e => e[1].some(i => i >= D.rack(seed, r).length))) drafted++;
+  // claiming other picks breaks a squad that uses drafted tiles
+  const lie = { p: hp.map(x => (x + 1) % 3), s: hs };
+  if (hs.some(e => e[1].some(i => i >= D.rack(seed, r).length)) && D.words(seed, r, lie).length === 0) ok(D.entryDefs(seed, r, lie).length === 0, 'lie rejected');
+}
+ok(drafted > 10, 'squads used drafted tiles ' + drafted);
+ok(D.entryDefs(5, 1, { p: [9], s: [] }).length === 0 && D.words(5, 1, null).length === 0, 'junk entries');
 let decided = 0, flips = 0;
 for (let s = 1; s <= 40; s++) {
   const seed = s * 104729;

@@ -500,15 +500,18 @@ const WF = (function () {
     const ch = wpick({ e: 3, a: 3, i: 2, o: 2, r: 2, t: 2, n: 2, s: 2, l: 2 });
     const t = newTile(ch); t.loose = true; return t;
   }
+  // The race final drafts at a fixed depth so both racers see the same offers wherever their run ended.
+  const offerDepth = () => (S.final ? 6 : depthOf(S.act, S.row));
   function draftTile() {
     const W = { a: 5, e: 6, i: 5, o: 5, u: 3, r: 4, t: 4, n: 4, s: 5, l: 4, d: 4, h: 4, b: 3, c: 3, m: 3, p: 3, g: 3, f: 3, k: 3, w: 3, v: 2, y: 3, x: 1.2, z: 1, j: 1, q: 1 };
     const ch = wpick(W);
-    const gild = depthOf(S.act, S.row) >= 3 && R() < 0.1 + 0.012 * depthOf(S.act, S.row) ? 1 : 0;
+    const dp = offerDepth();
+    const gild = dp >= 3 && R() < 0.1 + 0.012 * dp ? 1 : 0;
     const t = newTile(ch, gild); t.loose = true; return t;
   }
   function makeOffers() {
     const v = 'aeiou'[Math.floor(R() * 5)];
-    const a = newTile(v, depthOf(S.act, S.row) >= 5 && R() < 0.15 ? 1 : 0); a.loose = true;
+    const a = newTile(v, offerDepth() >= 5 && R() < 0.15 ? 1 : 0); a.loose = true;
     const offers = [a, draftTile(), draftTile()];
     if (R() < 0.12) { const w = newTile('?', 0, true); w.loose = true; offers[2] = w; }
     S.offers = shuffle(offers);
@@ -534,7 +537,7 @@ const WF = (function () {
   function pickDraft(i) {
     if (S.mode !== 'draft' || !S.offers[i]) return false;
     S.rack.push(S.offers[i]); S.picksLeft--;
-    if (S.picksLeft > 0) makeOffers(); else { S.offers = []; S.mode = 'forge'; }
+    if (S.picksLeft > 0) { if (S.final) S.rs = raceSeed(7, 7, 8, ++S.fpick); makeOffers(); } else { S.offers = []; S.mode = 'forge'; }
     return true;
   }
   function rackTile(id) { return S.rack.find(t => t.id === id); }
@@ -897,11 +900,14 @@ const WF = (function () {
     S.pile = rest.concat(shuffle(marked.slice()));
     S.rack = [];
     for (let i = 0; i < S.draw; i++) S.rack.push(drawTile());
-    S.squad = []; S.forgeN = 0; S.offers = []; S.picksLeft = 0;
+    S.squad = []; S.forgeN = 0;
     S.swaps = 2 + (rel.has('thesaurus') ? 1 : 0) + S.bonusSwap;
     S.muses = 0;
     S.foes = []; S.battle = null; S.rewards = [];
-    S.mode = 'forge';
+    // a shared draft: both racers see the same offers in the same order, whatever their bags hold
+    S.picksLeft = 3 + (rel.has('satchel') ? 1 : 0);
+    S.fpick = 0; S.rs = raceSeed(7, 7, 8, 0); makeOffers();
+    S.mode = 'draft';
   }
   // What the other racer needs to rebuild this squad: words, their tiles, relics, heat and what is left in the rack.
   function finalPayload() {

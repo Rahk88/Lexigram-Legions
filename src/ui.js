@@ -153,11 +153,12 @@
       return `<button class="offer" data-act="draft" data-i="${i}" aria-label="Draft ${esc(tileLabel(t))}">${tileHTML(t, { big: true, span: true })}<span class="nm">${esc(nm)}${t.gild ? ' (gilded)' : ''}</span><span class="ds">${esc(ds)}</span></button>`;
     }).join('');
     bench.innerHTML = `
-      <div class="row"><h2>Draft a tile</h2><span class="sp"></span><span class="muted small">${plural(S.picksLeft, 'pick')} left</span></div>
+      ${S.final ? `<p class="small">${S.out ? 'You ran out of hearts, so you go in with the bag you have. ' : ''}Your final rack is drawn from your bag. Draft a few more tiles first: your rival sees the same offers, but not what you pick.</p>` : ''}
+      <div class="row"><h2>${S.final ? 'Final draft' : 'Draft a tile'}</h2><span class="sp"></span><span class="muted small">${plural(S.picksLeft, 'pick')} left</span></div>
       <div class="offers">${offers}</div>
       <h3>Your rack</h3>
       <div class="tiles">${S.rack.map(t => tileHTML(t, { span: true })).join('')}</div>
-      ${foeFold(false)}`;
+      ${S.final ? `<p class="small muted">Your rival: ${esc(raceOppText())}.</p>` : foeFold(false)}`;
     dock.innerHTML = '';
   }
 
@@ -353,8 +354,8 @@
         <p class="small"><b class="link">Links:</b> when a word ends with the letter the next word starts with (FORGE then EMBER), both get +15% attack.</p>
         <p class="small">Tap any fighter or foe on the stage to see its stats and abilities.</p>
         <p class="small"><b>Words:</b> every word in the ENABLE list counts (over 172,000 words, the public list most word games use), plus a few modern words.</p>
-        <p class="small"><b>Duels:</b> tap Duel a friend on the title screen, start a duel and send your friend the code. Each round you both get the same letters and have a timer. Your squads stay sealed until both of you lock in, then they fight. Rounds 3 and 5 add gilded tiles. Win 3 rounds to take the duel.</p>
-        <p class="small"><b>Races:</b> pick Race to the boss before you start a duel. You both play act 1 from the same seed, so you see the same map and the same offers at each stop, and your choices build different bags. After the boss, or if you run out of hearts, you draw one last rack and forge a final squad. Relics count, the Muse is off, and the squads fight once. If you finish first, catch ink drops while you wait.</p>
+        <p class="small"><b>Duels:</b> tap Duel a friend on the title screen, start a duel and send your friend the code. Each round you both get the same letters, then draft 3 more tiles from the same offers, all on one timer. Nobody sees what the other drafts. Your squads stay sealed until both of you lock in, then they fight. Rounds 3 and 5 add gilded tiles. Win 3 rounds to take the duel.</p>
+        <p class="small"><b>Races:</b> pick Race to the boss before you start a duel. You both play act 1 from the same seed, so you see the same map and the same offers at each stop, and your choices build different bags. After the boss, or if you run out of hearts, you draw one last rack, draft 3 tiles from offers your rival also sees, and forge a final squad. Relics count, the Muse is off, and the squads fight once. If you finish first, catch ink drops while you wait.</p>
         <h3>Letter traits</h3><div class="gtable">${rows}</div>
         <h3>Runes</h3><div class="gtable">${runes}</div>`;
     }
@@ -621,7 +622,7 @@
   const SOLO = () => !!(roomApi && roomApi.standalone);
   const NET_WHY = { full: 'That duel already has two players.', not_found: 'No duel with that code. Check it, or ask your friend to start one.', timeout: 'Could not connect. Some school or office networks block direct links between browsers, so try another network.', no_library: 'Could not load the connection code. Check your internet connection and try again.' };
   const CODE_RE = /^[a-z2-9]{5}$/;
-  const DU = { phase: 'lobby', nick: String(store.get('nick', '') || ''), codeIn: '', status: '', room: null, code: '', unsubs: [], lobbyUnsub: null, oppPeer: '', oppNick: '', iAmHost: false, seed: 0, round: 0, rack: [], builder: [], squad: [], quPending: false, results: [], sealed: null, revealed: false, oppCommit: null, resolvedKey: '', last: null, deadline: 0, rematch: false, note: '', joinT: 0, conn: true, lobbyOpenCode: null, mode: store.get('duelmode', 'quick') === 'race' ? 'race' : 'quick' };
+  const DU = { phase: 'lobby', nick: String(store.get('nick', '') || ''), codeIn: '', status: '', room: null, code: '', unsubs: [], lobbyUnsub: null, oppPeer: '', oppNick: '', iAmHost: false, seed: 0, round: 0, rack: [], picks: [], builder: [], squad: [], quPending: false, results: [], sealed: null, revealed: false, oppCommit: null, resolvedKey: '', last: null, deadline: 0, rematch: false, note: '', joinT: 0, conn: true, lobbyOpenCode: null, mode: store.get('duelmode', 'quick') === 'race' ? 'race' : 'quick' };
   let roomP = null, roomApi = null, duelTimer = 0;
   function getRoom() {
     if (roomP) return roomP;
@@ -698,7 +699,7 @@
     if (ui.screen !== 'duel') { nr.leave().catch(() => {}); return; }
     DU.myPres = {};
     Object.assign(DU, { room: nr, code, phase: 'wait', status: '', note: '', oppPeer: '', oppNick: '', seed: 0, round: 0, results: [], sealed: null, revealed: false, oppCommit: null, resolvedKey: '', last: null, rematch: false, joinT: Date.now(), conn: true });
-    pres({ app: 'wf2duel', v: 1, nick: DU.nick, join: DU.joinT, mode: DU.mode, match: null, commit: null, reveal: null, rematch: null, prog: null });
+    pres({ app: 'wf2duel', v: 2, nick: DU.nick, join: DU.joinT, mode: DU.mode, match: null, commit: null, reveal: null, rematch: null, prog: null });
     DU.unsubs.push(nr.onPeers(() => duelSync(), err => duelLost(err)));
     DU.unsubs.push(nr.onConnection(c => { DU.conn = c; const el = document.getElementById('dConn'); if (el) el.hidden = c; }, () => { /* onPeers reports it */ }));
     duelSync(); render();
@@ -720,7 +721,7 @@
   }
   function duelPlayers() {
     if (!DU.room) return [];
-    return DU.room.peers().filter(p => p.kind === 'viewer' && p.presence && p.presence.app === 'wf2duel' && p.presence.v === 1 && Number.isFinite(p.presence.join))
+    return DU.room.peers().filter(p => p.kind === 'viewer' && p.presence && p.presence.app === 'wf2duel' && p.presence.v === 2 && Number.isFinite(p.presence.join))
       .slice().sort((a, b) => a.presence.join - b.presence.join || (a.peer < b.peer ? -1 : a.peer > b.peer ? 1 : 0));
   }
   function duelSync() {
@@ -771,8 +772,8 @@
     startDuelRound(1);
   }
   function startDuelRound(r) {
-    DU.round = r; DU.rack = D.rack(DU.seed, r); DU.builder = []; DU.squad = []; DU.quPending = false;
-    DU.sealed = null; DU.revealed = false; DU.oppCommit = null; DU.last = null; DU.phase = 'forge';
+    DU.round = r; DU.picks = []; DU.rack = D.rackFor(DU.seed, r, DU.picks); DU.builder = []; DU.squad = []; DU.quPending = false;
+    DU.sealed = null; DU.revealed = false; DU.oppCommit = null; DU.last = null; DU.phase = 'draft';
     DU.deadline = Date.now() + D.rules(r).time * 1000;
     Stage.scene.playing = false;
     startTimer();
@@ -781,16 +782,23 @@
     if (typeof setInterval === 'undefined') return;
     if (duelTimer) clearInterval(duelTimer);
     duelTimer = setInterval(() => {
-      if (ui.screen !== 'duel' || DU.phase !== 'forge') return;
+      if (ui.screen !== 'duel' || (DU.phase !== 'forge' && DU.phase !== 'draft')) return;
       const left = Math.max(0, Math.ceil((DU.deadline - Date.now()) / 1000));
       const el = document.getElementById('dTimer'); if (el) { el.textContent = left + 's'; el.className = 'chip' + (left <= 10 ? ' warn' : ''); }
-      if (left <= 0) { toast('Time! Your squad is locked in.'); duelLock(); }
+      if (left <= 0) { while (DU.phase === 'draft') duelPick(0); toast('Time! Your squad is locked in.'); duelLock(); }
     }, 250);
   }
   function stopTimer() { if (duelTimer && typeof clearInterval !== 'undefined') clearInterval(duelTimer); duelTimer = 0; }
+  // the round's draft: both players see the same offers, in the same order; picks stay sealed with the squad
+  function duelPick(i) {
+    if (DU.phase !== 'draft' || !(i >= 0 && i <= 2)) return;
+    DU.picks.push(i); DU.rack = D.rackFor(DU.seed, DU.round, DU.picks);
+    if (DU.picks.length >= D.PICKS) DU.phase = 'forge';
+    buzz(10);
+  }
   function duelLock() {
     if (DU.phase !== 'forge') return;
-    const sq = DU.squad.map(e => [e.word, e.ids.slice()]);
+    const sq = { p: DU.picks.slice(), s: DU.squad.map(e => [e.word, e.ids.slice()]) };
     const salt = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
     DU.sealed = { sq, salt }; DU.builder = []; DU.quPending = false;
     pres({ commit: { m: DU.seed, r: DU.round, h: D.seal(sq, salt) } });
@@ -801,7 +809,7 @@
     if (DU.mode === 'race') return resolveRace(oppSq);
     const mine = DU.sealed ? DU.sealed.sq : [];
     const res = D.round(DU.seed, DU.round, DU.iAmHost ? mine : oppSq, DU.iAmHost ? oppSq : mine, DU.iAmHost);
-    res.oppWords = D.check(DU.rack, oppSq, DU.round) ? oppSq.map(e => e[0]) : [];
+    res.oppWords = D.words(DU.seed, DU.round, oppSq);
     DU.results.push(res.winner); DU.last = res;
     if (res.B) { DU.phase = 'battle'; Stage.setAct(duelAct0(DU.round)); Stage.setMode('full'); Stage.play(res.B); }
     else DU.phase = 'result';
@@ -1022,6 +1030,7 @@
     else if (a === 'd_joinopen') { return enterDuel(String(d.code || '')); }
     else if (a === 'd_leave') { leaveDuelRoom(); ui.screen = 'duel'; ui.sheet = ''; ui.abandonArm = false; DU.status = ''; DU.phase = 'lobby'; Stage.scene.playing = false; render(); lobbyPres(null, true); return; }
     else if (a === 'd_copy') { try { navigator.clipboard.writeText(DU.code).then(() => toast('Code copied.'), () => toast('Copy did not work. The code is ' + DU.code.toUpperCase() + '.')); } catch (e) { toast('The code is ' + DU.code.toUpperCase() + '.'); } return; }
+    else if (DU.phase === 'draft' && a === 'd_pick') duelPick(i);
     else if (DU.phase === 'forge') {
       if (a === 'd_tile') { const id = +d.id; if (!usedIds().has(id) && DU.rack[id]) { DU.builder.push(id); DU.quPending = DU.rack[id].ch === 'q'; } }
       else if (a === 'd_bld') { if (i >= 0) DU.builder.splice(i, 1); DU.quPending = false; }
@@ -1058,7 +1067,7 @@
       bench.innerHTML = `
         <h2>Duel a friend</h2>
         <div class="seg" role="group" aria-label="Kind of duel"><button data-act="d_mode" data-m="quick" class="${DU.mode === 'quick' ? 'on' : ''}" aria-pressed="${DU.mode === 'quick'}">Quick duel</button><button data-act="d_mode" data-m="race" class="${DU.mode === 'race' ? 'on' : ''}" aria-pressed="${DU.mode === 'race'}">Race to the boss</button></div>
-        <p class="small">${DU.mode === 'race' ? 'You both play act 1 from the same seed and build your own bags. After the boss you each forge a final squad from your bag, and the squads fight once. Relics count, the Muse is off.' : 'You both get the same letters each round. Spell your words, lock them in, and your squads fight. Win 3 rounds to take the duel.'}</p>
+        <p class="small">${DU.mode === 'race' ? 'You both play act 1 from the same seed and build your own bags. After the boss you each draw from your bag, draft 3 shared offers, and forge a final squad. The squads fight once. Relics count, the Muse is off.' : 'You both get the same letters each round, then draft 3 more from the same offers. Spell your words, lock them in, and your squads fight. Win 3 rounds to take the duel.'}</p>
         <p class="small muted">The person who starts the duel picks the kind. Joining takes theirs.</p>
         <div class="row"><label class="small muted" for="duelNick">Your name</label><input type="text" id="duelNick" maxlength="16" autocomplete="off" value="${esc(DU.nick)}" placeholder="Name"></div>
         <div class="row"><input type="text" id="duelCode" maxlength="5" autocomplete="off" autocapitalize="characters" value="${esc(DU.codeIn)}" placeholder="Code" aria-label="Duel code"><button class="btn" data-act="d_join">Join by code</button></div>
@@ -1086,6 +1095,26 @@
       return;
     }
     const rules = D.rules(DU.round);
+    if (P === 'draft') {
+      const offs = D.offers(DU.seed, DU.round, DU.picks.length).map((o, i) => {
+        const t = { id: -1, ch: o.ch, gild: 0 };
+        const tr = WF.TRAIT_OF[t.ch];
+        const nm = tr ? WF.TRAITS[tr].n : 'aeiou'.includes(t.ch) ? 'Vowel' : 'Plain letter';
+        const ds = tr ? WF.TRAITS[tr].d : 'Value ' + WF.tileVal(t) + '. Good glue for long words.';
+        return `<button class="offer" data-act="d_pick" data-i="${i}" aria-label="Draft ${esc(tileLabel(t))}">${tileHTML(t, { big: true, span: true })}<span class="nm">${esc(nm)}</span><span class="ds">${esc(ds)}</span></button>`;
+      }).join('');
+      const left = Math.max(0, Math.ceil((DU.deadline - Date.now()) / 1000));
+      const pl = D.PICKS - DU.picks.length;
+      bench.innerHTML = `
+        <div class="row">${scoreLine()}<span class="sp"></span><span id="dTimer" class="chip${left <= 10 ? ' warn' : ''}" aria-label="Seconds left">${left}s</span></div>
+        <p class="small muted">Same letters and the same offers for both of you. Nobody sees what the other drafts.</p>${conn}
+        <div class="row"><h2>Draft a tile</h2><span class="sp"></span><span class="muted small">${plural(pl, 'pick')} left</span></div>
+        <div class="offers">${offs}</div>
+        <h3>Your rack</h3>
+        <div class="tiles">${DU.rack.map(t => tileHTML(t, { span: true })).join('')}</div>`;
+      dock.innerHTML = `<button class="btn" data-act="d_leave">Leave</button>`;
+      return;
+    }
     if (P === 'forge' || P === 'locked') {
       const used = usedIds();
       const myDefs = D.defs(DU.rack, DU.squad.map(e => [e.word, e.ids]), DU.round);
@@ -1102,7 +1131,7 @@
       const left = Math.max(0, Math.ceil((DU.deadline - Date.now()) / 1000));
       bench.innerHTML = `
         <div class="row">${scoreLine()}<span class="sp"></span>${P === 'forge' ? `<span id="dTimer" class="chip${left <= 10 ? ' warn' : ''}" aria-label="Seconds left">${left}s</span>` : ''}</div>
-        ${P === 'locked' ? `<p class="small"><b>Locked in.</b> Waiting for ${esc(DU.oppNick)} to lock their squad…</p>` : `<p class="small muted">Same letters for both of you. Up to ${rules.slots} words. Nobody sees the other's words until both lock in.</p>`}
+        ${P === 'locked' ? `<p class="small"><b>Locked in.</b> Waiting for ${esc(DU.oppNick)} to lock their squad…</p>` : `<p class="small muted">Same shared letters for both of you, plus your own draft picks. Up to ${rules.slots} words. Nobody sees the other's words until both lock in.</p>`}
         ${conn}
         ${P === 'forge' ? `<div class="builder" id="builder">${bld}</div><div class="preview">${prev}</div>` : ''}
         <div class="tiles">${rack}</div>
@@ -1148,7 +1177,7 @@
   }
   function syncDuelScene() {
     const P = DU.phase;
-    const show = ['forge', 'locked', 'battle', 'result'].includes(P);
+    const show = ['draft', 'forge', 'locked', 'battle', 'result'].includes(P);
     stageBox.hidden = !show;
     if (!show) return;
     if (P === 'battle' || P === 'result') { if (P === 'battle' || Stage.scene.units.length) Stage.setMode('full'); return; }
@@ -1162,6 +1191,7 @@
   }
   function duelKey(e, k, onBtn) {
     const P = DU.phase;
+    if (P === 'draft') { if (/^[1-3]$/.test(k)) { duelAct('d_pick', { i: +k - 1 }); e.preventDefault(); } return; }
     if (P === 'forge') {
       if (k === 'Enter' && (e.ctrlKey || e.metaKey)) { duelAct('d_lock', {}); e.preventDefault(); return; }
       if (e.ctrlKey || e.metaKey) return;

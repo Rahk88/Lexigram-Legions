@@ -107,7 +107,7 @@ let WFg;
   ok(B.els.bench.innerHTML.includes('Anab') && !B.els.bench.innerHTML.includes('Ana<b'), 'B sees the open duel with a cleaned name');
   ok(B.btn('d_joinopen') && B.btn('d_joinopen').code === A.DU.code, 'B can join it');
   B.click('d_joinopen'); await flush(10);
-  ok(A.DU.phase === 'forge' && B.DU.phase === 'forge', 'both forge: ' + A.DU.phase + ' ' + B.DU.phase);
+  ok(A.DU.phase === 'draft' && B.DU.phase === 'draft', 'both draft: ' + A.DU.phase + ' ' + B.DU.phase);
   ok(A.DU.seed && A.DU.seed === B.DU.seed, 'same match seed');
   ok(A.DU.iAmHost && !B.DU.iAmHost, 'A hosts');
   ok(!A.presence('').open, 'open duel withdrawn once matched');
@@ -118,6 +118,14 @@ let WFg;
       ok(JSON.stringify(A.DU.rack) === JSON.stringify(B.DU.rack), 'same rack round ' + A.DU.round);
       const slots = WFg.duel.rules(A.DU.round).slots;
       const r = A.DU.round;
+      // the draft: same offers on both pages, picks stay private
+      ok(A.els.bench.innerHTML.includes('Draft a tile') && B.btn('d_pick'), 'draft shown r' + r);
+      for (let k = 0; k < 3; k++) {
+        ok(A.html().split('d_pick').length === B.html().split('d_pick').length && JSON.stringify(WFg.duel.offers(A.DU.seed, r, A.DU.picks.length)) === JSON.stringify(WFg.duel.offers(B.DU.seed, r, B.DU.picks.length)), 'shared offers r' + r);
+        A.key(String(1 + (r + k + g) % 3)); B.W.act('d_pick', { i: String((r * 2 + k) % 3) });
+      }
+      ok(A.DU.phase === 'forge' && B.DU.phase === 'forge' && A.DU.rack.length === WFg.duel.rules(r).size + 3 && B.DU.rack.length === A.DU.rack.length, 'drafted r' + r);
+      { const pr = A.presence('wf2-' + A.DU.code); ok(!(pr.reveal && pr.reveal.r === r) && !(pr.commit && pr.commit.r === r), 'picks not shown before lock'); }
       // A types its words; B clicks tiles for its words
       const aw = pickWords(A.DU.rack, slots, (r * 7 + g) % 53);
       for (const w of aw) { A.key(w[0]); A.key('Backspace'); for (const c of w) A.key(c); A.key('Enter'); }
@@ -151,13 +159,13 @@ let WFg;
     B.click('d_rematch'); await flush();
     ok(/wants a rematch/.test(A.els.bench.innerHTML), 'A sees the rematch ask');
     A.click('d_rematch'); await flush(10);
-    ok(A.DU.phase === 'forge' && B.DU.phase === 'forge' && A.DU.seed === B.DU.seed && A.DU.seed !== old && A.DU.round === 1, 'rematch starts a fresh match');
+    ok(A.DU.phase === 'draft' && B.DU.phase === 'draft' && A.DU.seed === B.DU.seed && A.DU.seed !== old && A.DU.round === 1, 'rematch starts a fresh match');
   }
   // a third page is turned away
   const C = makePage('peerC', true); C.click('duel'); await flush(); C.input('duelNick', 'Cy'); C.input('duelCode', A.DU.code.toUpperCase());
   C.click('d_join'); await flush(10);
   ok(C.DU.phase === 'full', 'third player sees the duel is full: ' + C.DU.phase);
-  ok(A.DU.phase === 'forge' && B.DU.phase === 'forge', 'players unaffected');
+  ok(A.DU.phase === 'draft' && B.DU.phase === 'draft', 'players unaffected');
   C.click('d_leave'); await flush();
   // A leaves: B is told and waits for someone new
   A.click('d_leave'); await flush(10);
@@ -165,8 +173,9 @@ let WFg;
   ok(B.presence('').open === B.DU.code, 'B re-advertises the duel');
   // C takes the free seat; B (now host) starts a new match
   C.click('d_joinopen'); await flush(10);
-  ok(B.DU.phase === 'forge' && C.DU.phase === 'forge' && B.DU.iAmHost && B.DU.seed === C.DU.seed, 'new rival gets a fresh match');
+  ok(B.DU.phase === 'draft' && C.DU.phase === 'draft' && B.DU.iAmHost && B.DU.seed === C.DU.seed, 'new rival gets a fresh match');
   // a tampered reveal fights as an empty squad
+  for (let k = 0; k < 3; k++) { B.key('1'); C.key('2'); }
   C.DU.squad = []; B.DU.squad = [];
   const bw = pickWords(B.DU.rack, 3, 9);
   for (const w of bw) { for (const c of w.replace('qu', 'q')) B.key(c); B.key('Enter'); }
